@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>RouteWise</title>
+  <meta name="description" content="Add your stops and get the fastest order to visit them." />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <aside id="panel" class="panel">
+    <button id="handle" class="handle" aria-label="Expand or collapse panel"><span></span></button>
+
+    <header class="brand">
+      <img src="icon.svg" alt="" width="28" height="28" />
+      <h1>RouteWise</h1>
+    </header>
+
+    <section class="block">
+      <h2>1. Where are you?</h2>
+      <div class="start-row">
+        <div id="startLabel" class="start-label muted">No start set</div>
+        <button id="locateBtn" class="btn btn-soft" type="button">📍 Use my location</button>
+      </div>
+      <form id="startForm" class="search">
+        <input id="startInput" type="search" placeholder="…or type a start address" autocomplete="off" />
+        <button class="btn" type="submit">Set</button>
+      </form>
+      <ul id="startResults" class="results"></ul>
+    </section>
+
+    <section class="block">
+      <h2>2. Where do you want to go?</h2>
+      <form id="stopForm" class="search">
+        <input id="stopInput" type="search" placeholder="Search a place or address" autocomplete="off" />
+        <button class="btn" type="submit">Search</button>
+      </form>
+      <ul id="stopResults" class="results"></ul>
+      <p class="hint">Tip: you can also tap / click the map to add a stop.</p>
+      <ol id="stopList" class="stops"></ol>
+    </section>
+
+    <section class="block">
+      <h2>3. Get the best route</h2>
+      <label class="toggle">
+        <input id="roundTrip" type="checkbox" />
+        <span>Come back to start at the end</span>
+      </label>
+      <label class="toggle">
+        <span>Travel by</span>
+        <select id="profile">
+          <option value="driving">Car</option>
+          <option value="foot">Walking</option>
+          <option value="bike">Bike</option>
+        </select>
+      </label>
+      <button id="optimizeBtn" class="btn btn-primary btn-block" type="button" disabled>Find best order</button>
+      <div id="status" class="status" role="status"></div>
+    </section>
+
+    <section id="resultBlock" class="block hidden">
+      <h2>Your route</h2>
+      <div id="summary" class="summary"></div>
+      <ol id="routeList" class="route"></ol>
+      <a id="gmapsLink" class="btn btn-soft btn-block" target="_blank" rel="noopener">Open in Google Maps to navigate</a>
+      <button id="clearBtn" class="btn btn-ghost btn-block" type="button">Start over</button>
+    </section>
+  </aside>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="optimizer.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

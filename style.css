@@ -1,0 +1,224 @@
+:root {
+  --bg: #f7f7f4;
+  --surface: #ffffff;
+  --text: #1c1f1e;
+  --muted: #6b7270;
+  --line: #e4e6e2;
+  --accent: #0f766e;
+  --accent-soft: #e0f2ef;
+  --stop: #f97316;
+  --error: #b91c1c;
+  --warn: #a16207;
+  --radius: 12px;
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141716;
+    --surface: #1d2120;
+    --text: #e8ebe9;
+    --muted: #9aa29f;
+    --line: #2e3432;
+    --accent: #2dd4bf;
+    --accent-soft: #11332f;
+    --error: #f87171;
+    --warn: #facc15;
+    --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+#map { position: fixed; inset: 0; z-index: 0; }
+
+/* ---------- Panel (sidebar on desktop, bottom sheet on mobile) ---------- */
+.panel {
+  position: fixed;
+  z-index: 1000;
+  top: 16px;
+  left: 16px;
+  bottom: 16px;
+  width: 380px;
+  overflow-y: auto;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 18px 24px;
+}
+
+.handle { display: none; }
+
+.brand { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.brand h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+
+.block { padding: 14px 0; border-top: 1px solid var(--line); }
+.block:first-of-type { border-top: 0; }
+.block h2 { font-size: 14px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.hint { font-size: 13px; color: var(--muted); margin: 8px 0; }
+
+.start-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.start-label { flex: 1; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.search { display: flex; gap: 8px; }
+.search input, select {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.search input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+.btn {
+  padding: 10px 14px;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  background: var(--text);
+  color: var(--surface);
+  text-align: center;
+  text-decoration: none;
+  display: inline-block;
+  white-space: nowrap;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: #fff; font-size: 16px; padding: 13px; }
+.btn-soft { background: var(--accent-soft); color: var(--accent); }
+.btn-ghost { background: transparent; color: var(--muted); }
+.btn-block { display: block; width: 100%; margin-top: 10px; }
+
+.results { list-style: none; margin: 6px 0 0; padding: 0; }
+.results li { font-size: 13px; padding: 6px 2px; }
+.results button {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.results button:hover { border-color: var(--accent); }
+.error { color: var(--error); }
+
+.stops, .route { list-style: none; margin: 0; padding: 0; }
+.stops li, .route li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.stops .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.route li { align-items: flex-start; }
+.route li > div { min-width: 0; }
+.leg { font-size: 13px; }
+
+.num {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--stop);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.route .num, .stops.optimized .num { background: var(--accent); }
+.num-start { background: var(--text) !important; color: var(--surface) !important; }
+
+.remove {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.remove:hover { background: var(--bg); color: var(--error); }
+
+.toggle { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: pointer; }
+.toggle input { width: 18px; height: 18px; accent-color: var(--accent); }
+.toggle select { flex: 0 0 auto; }
+
+.status { font-size: 13px; margin-top: 10px; min-height: 1em; color: var(--muted); }
+.status.error { color: var(--error); }
+.status.warn { color: var(--warn); }
+
+.summary { font-size: 18px; margin-bottom: 8px; }
+.saved { font-size: 13px; color: var(--accent); font-weight: 600; margin-top: 2px; }
+
+/* ---------- Map pins ---------- */
+.pin {
+  width: 32px;
+  height: 32px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.pin span { transform: rotate(45deg); color: #fff; font-weight: 700; font-size: 13px; }
+.pin-start { background: #1c1f1e; }
+.pin-stop { background: var(--stop); }
+.pin-ordered { background: #0f766e; }
+
+/* ---------- Mobile: bottom sheet ---------- */
+@media (max-width: 760px) {
+  .panel {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 72vh;
+    border-radius: 18px 18px 0 0;
+    padding: 6px 16px calc(20px + env(safe-area-inset-bottom));
+    transition: max-height 0.25s ease;
+  }
+  .panel.collapsed { max-height: 120px; overflow: hidden; }
+  .handle {
+    display: block;
+    width: 100%;
+    height: 22px;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+  }
+  .handle span {
+    display: block;
+    width: 44px;
+    height: 5px;
+    margin: 0 auto;
+    border-radius: 3px;
+    background: var(--line);
+  }
+  .leaflet-top.leaflet-right { margin-top: env(safe-area-inset-top); }
+}
