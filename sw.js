@@ -1,6 +1,6 @@
 // Caches the app shell so it opens instantly and works as an installed app.
 // Map tiles, search and routing always go to the network.
-const CACHE = 'routewise-v1';
+const CACHE = 'routewise-v2';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'optimizer.js', 'icon.svg', 'manifest.json',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',

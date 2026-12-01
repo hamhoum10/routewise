@@ -25,6 +25,7 @@
 
   const state = { start: null, stops: [] };
   let nextId = 1;
+  let lastPosition = null; // the device's latest known location, if we have it
 
   // ---------- Map ----------
   const map = L.map('map', { zoomControl: false }).setView([31.5, 34.8], 8);
@@ -35,12 +36,19 @@
   }).addTo(map);
 
   const markerLayer = L.layerGroup().addTo(map);
-  const routeLayer = L.layerGroup().addTo(map);
+  const routeLayer = L.featureGroup().addTo(map);
+  let legLayers = [];
+  let focusedLeg = -1;
 
-  function pin(label, kind) {
+  // Each leg of the trip gets its own color, so the path is easy to follow.
+  const LEG_COLORS = ['#e11d48', '#2563eb', '#f59e0b', '#7c3aed', '#059669', '#db2777', '#0891b2', '#ea580c', '#4f46e5', '#65a30d'];
+  const legColor = (i) => LEG_COLORS[i % LEG_COLORS.length];
+
+  function pin(label, kind, color) {
+    const style = color ? ` style="background:${color}"` : '';
     return L.divIcon({
       className: '',
-      html: `<div class="pin pin-${kind}"><span>${label}</span></div>`,
+      html: `<div class="pin pin-${kind}"${style}><span>${label}</span></div>`,
       iconSize: [32, 32],
       iconAnchor: [16, 32],
       popupAnchor: [0, -30],
@@ -56,7 +64,7 @@
     }
     state.stops.forEach((s, i) => {
       const n = i + 1;
-      L.marker([s.lat, s.lng], { icon: pin(n, optimized ? 'ordered' : 'stop') })
+      L.marker([s.lat, s.lng], { icon: pin(n, optimized ? 'ordered' : 'stop', optimized ? legColor(i) : null) })
         .bindPopup(`<b>Stop ${n}</b><br>${escapeHtml(s.name)}`)
         .addTo(markerLayer);
     });
@@ -115,13 +123,39 @@
   }
 
   // ---------- Geocoding ----------
-  async function geocode(query) {
-    const center = map.getCenter();
-    const url = `${NOMINATIM}/search?format=json&limit=5&q=${encodeURIComponent(query)}` +
-      `&viewbox=${center.lng - 1},${center.lat + 1},${center.lng + 1},${center.lat - 1}`;
+  // Where "nearest first" is measured from: your start, else where you are, else the map centre.
+  function searchOrigin() {
+    if (state.start) return state.start;
+    if (lastPosition) return lastPosition;
+    const c = map.getCenter();
+    return { lat: c.lat, lng: c.lng };
+  }
+
+  async function nominatimSearch(query, origin, span, bounded) {
+    const url = `${NOMINATIM}/search?format=json&limit=20&q=${encodeURIComponent(query)}` +
+      `&viewbox=${origin.lng - span},${origin.lat + span},${origin.lng + span},${origin.lat - span}` +
+      (bounded ? '&bounded=1' : '');
     const res = await fetch(url, { headers: { 'Accept-Language': navigator.language || 'en' } });
     if (!res.ok) throw new Error('Search failed');
     return res.json();
+  }
+
+  async function geocode(query) {
+    const origin = searchOrigin();
+    // Search close by first (~10 km, then ~50 km) and only widen if too little is found.
+    // Nominatim allows 1 request per second, so wait between tries.
+    let results = [];
+    const tries = [[0.1, true], [0.5, true], [2, false]];
+    for (let t = 0; t < tries.length && results.length < 3; t++) {
+      if (t > 0) await new Promise((r) => setTimeout(r, 1000));
+      const found = await nominatimSearch(query, origin, tries[t][0], tries[t][1]);
+      const seen = new Set(results.map((r) => r.place_id));
+      results = results.concat(found.filter((r) => !seen.has(r.place_id)));
+    }
+    return results
+      .map((r) => ({ ...r, distance: RouteOptimizer.haversine(origin, { lat: +r.lat, lng: +r.lon }) }))
+      .sort((a, b) => a.distance - b.distance)
+      .slice(0, 6);
   }
 
   async function reverseGeocode(lat, lng) {
@@ -145,6 +179,10 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = r.display_name;
+      const dist = document.createElement('span');
+      dist.className = 'dist';
+      dist.textContent = `${fmtDistance(r.distance)} away`;
+      btn.appendChild(dist);
       btn.addEventListener('click', () => {
         listEl.innerHTML = '';
         onPick({ lat: parseFloat(r.lat), lng: parseFloat(r.lon), name: shortName(r.display_name) });
@@ -189,6 +227,8 @@
 
   function invalidateRoute() {
     routeLayer.clearLayers();
+    legLayers = [];
+    focusedLeg = -1;
     els.resultBlock.classList.add('hidden');
     setStatus('');
   }
@@ -200,7 +240,8 @@
     els.stopList.innerHTML = '';
     state.stops.forEach((s, i) => {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="num">${i + 1}</span><span class="name"></span>`;
+      const badgeStyle = optimized ? ` style="background:${legColor(i)}"` : '';
+      li.innerHTML = `<span class="num"${badgeStyle}>${i + 1}</span><span class="name"></span>`;
       li.querySelector('.name').textContent = s.name;
       const del = document.createElement('button');
       del.className = 'remove';
@@ -233,11 +274,83 @@
 
   async function fetchRoute(points, profile) {
     const coords = points.map((p) => `${p.lng},${p.lat}`).join(';');
-    const res = await fetch(`${ROUTERS[profile]}/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+    const res = await fetch(`${ROUTERS[profile]}/route/v1/driving/${coords}?overview=false&steps=true&geometries=geojson`);
     if (!res.ok) throw new Error('route ' + res.status);
     const data = await res.json();
     if (data.code !== 'Ok') throw new Error(data.message || data.code);
     return data.routes[0];
+  }
+
+  // Compass bearing in degrees (0 = north) from a to b, both [lat, lng].
+  function bearing(a, b) {
+    const rad = Math.PI / 180;
+    const y = Math.sin((b[1] - a[1]) * rad) * Math.cos(b[0] * rad);
+    const x = Math.cos(a[0] * rad) * Math.sin(b[0] * rad) -
+      Math.sin(a[0] * rad) * Math.cos(b[0] * rad) * Math.cos((b[1] - a[1]) * rad);
+    return Math.atan2(y, x) / rad;
+  }
+
+  // Point (and direction) at a given fraction of the way along a polyline.
+  function pointAlong(latlngs, fraction) {
+    const segs = [];
+    let total = 0;
+    for (let i = 0; i < latlngs.length - 1; i++) {
+      const d = RouteOptimizer.haversine(
+        { lat: latlngs[i][0], lng: latlngs[i][1] }, { lat: latlngs[i + 1][0], lng: latlngs[i + 1][1] });
+      segs.push(d);
+      total += d;
+    }
+    let target = total * fraction;
+    for (let i = 0; i < segs.length; i++) {
+      if (target <= segs[i] || i === segs.length - 1) {
+        const t = segs[i] ? Math.min(target / segs[i], 1) : 0;
+        const a = latlngs[i], b = latlngs[i + 1];
+        return { at: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], heading: bearing(a, b) };
+      }
+      target -= segs[i];
+    }
+    return null;
+  }
+
+  function drawLeg(latlngs, i, dashed) {
+    const color = legColor(i);
+    const group = L.featureGroup().addTo(routeLayer);
+    L.polyline(latlngs, { color: '#fff', weight: 10, opacity: 0.9 }).addTo(group);
+    L.polyline(latlngs, { color, weight: 6, opacity: 0.95, dashArray: dashed ? '10 8' : null }).addTo(group);
+    if (latlngs.length > 1) {
+      [0.33, 0.66].forEach((f) => {
+        const p = pointAlong(latlngs, f);
+        if (!p) return;
+        L.marker(p.at, {
+          interactive: false,
+          icon: L.divIcon({
+            className: '',
+            html: `<div class="arrow" style="background:${color};transform:rotate(${p.heading}deg)">` +
+              '<svg viewBox="0 0 12 12"><path d="M6 1 L11 10 L6 7.5 L1 10 Z" fill="#fff"/></svg></div>',
+            iconSize: [20, 20],
+            iconAnchor: [10, 10],
+          }),
+        }).addTo(group);
+      });
+    }
+    group.on('click', () => focusLeg(i));
+    legLayers.push(group);
+  }
+
+  // Highlight one leg (tap again to show all).
+  function focusLeg(i) {
+    focusedLeg = focusedLeg === i ? -1 : i;
+    legLayers.forEach((g, j) => {
+      const on = focusedLeg === -1 || j === focusedLeg;
+      g.eachLayer((l) => {
+        if (l.setStyle) l.setStyle({ opacity: on ? 0.95 : 0.15 });
+        else if (l.setOpacity) l.setOpacity(on ? 1 : 0.15);
+      });
+      if (on) g.bringToFront();
+    });
+    [...els.routeList.children].forEach((li, j) => li.classList.toggle('focused', focusedLeg !== -1 && j - 1 === focusedLeg));
+    const bounds = (focusedLeg === -1 ? routeLayer : legLayers[focusedLeg]).getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40] });
   }
 
   async function optimize() {
@@ -248,7 +361,8 @@
 
     els.optimizeBtn.disabled = true;
     setStatus('Calculating the best order…');
-    routeLayer.clearLayers();
+    invalidateRoute();
+    setStatus('Calculating the best order…');
 
     let matrix, usedFallback = false;
     try {
@@ -274,12 +388,18 @@
     try {
       if (usedFallback) throw new Error('skip');
       const route = await fetchRoute(pathPoints, profile);
-      L.geoJSON(route.geometry, { style: { color: '#0f766e', weight: 6, opacity: 0.85 } }).addTo(routeLayer);
+      route.legs.forEach((leg, i) => {
+        const latlngs = leg.steps.flatMap((s) => s.geometry.coordinates.map(([lng, lat]) => [lat, lng]));
+        drawLeg(latlngs, i, false);
+      });
       legs = route.legs.map((l) => ({ duration: l.duration, distance: l.distance }));
       total = { duration: route.duration, distance: route.distance };
     } catch (err) {
-      L.polyline(pathPoints.map((p) => [p.lat, p.lng]), { color: '#0f766e', weight: 4, dashArray: '8 8' }).addTo(routeLayer);
+      routeLayer.clearLayers();
+      legLayers = [];
+      legs = [];
       for (let i = 0; i < pathPoints.length - 1; i++) {
+        drawLeg([[pathPoints[i].lat, pathPoints[i].lng], [pathPoints[i + 1].lat, pathPoints[i + 1].lng]], i, true);
         const dist = RouteOptimizer.haversine(pathPoints[i], pathPoints[i + 1]);
         legs.push({ duration: null, distance: dist });
         total.distance += dist;
@@ -320,8 +440,14 @@
       const isStart = i === 0;
       const isReturn = opts.roundTrip && i === pathPoints.length - 1;
       const badge = isStart ? '★' : isReturn ? '↩' : i;
-      li.innerHTML = `<span class="num ${isStart || isReturn ? 'num-start' : ''}">${badge}</span>
+      const badgeStyle = isStart ? '' : ` style="background:${legColor(i - 1)}"`;
+      li.innerHTML = `<span class="num ${isStart ? 'num-start' : ''}"${badgeStyle}>${badge}</span>
         <div><div class="name"></div><div class="leg muted"></div></div>`;
+      if (!isStart) {
+        li.classList.add('clickable');
+        li.title = 'Show this part of the trip on the map';
+        li.addEventListener('click', () => focusLeg(i - 1));
+      }
       li.querySelector('.name').textContent = isStart ? `Start — ${p.name}` : isReturn ? `Back to start` : p.name;
       if (i > 0) {
         const leg = legs[i - 1];
@@ -349,6 +475,7 @@
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords;
+        lastPosition = { lat, lng };
         setStart({ lat, lng, name: 'My location' });
         const name = await reverseGeocode(lat, lng);
         if (state.start && state.start.lat === lat) { state.start.name = `My location (${name})`; render(); }
@@ -392,6 +519,16 @@
   load();
   render();
   fitAll();
+
+  // If location was already allowed before, quietly learn where we are so search can favour nearby places.
+  if (navigator.permissions && navigator.geolocation) {
+    navigator.permissions.query({ name: 'geolocation' }).then((p) => {
+      if (p.state !== 'granted') return;
+      navigator.geolocation.getCurrentPosition((pos) => {
+        lastPosition = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      }, () => {}, { timeout: 15000 });
+    }).catch(() => {});
+  }
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

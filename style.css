@@ -132,6 +132,22 @@ html, body {
 .route li { align-items: flex-start; }
 .route li > div { min-width: 0; }
 .leg { font-size: 13px; }
+.route li.clickable { cursor: pointer; border-radius: 8px; }
+.route li.clickable:hover { background: var(--bg); }
+.route li.focused { background: var(--accent-soft); }
+.results .dist { display: block; font-size: 12px; color: var(--accent); font-weight: 600; margin-top: 2px; }
+
+/* Direction arrows along each leg */
+.arrow {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+}
+.arrow svg { width: 11px; height: 11px; }
 
 .num {
   flex: none;
